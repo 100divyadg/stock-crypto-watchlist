@@ -11,6 +11,13 @@
     USDT: ['tether', 'Tether'], USDC: ['usd-coin', 'USDC'],
   };
 
+  const COMMON_STOCKS = {
+    AAPL: 'Apple', MSFT: 'Microsoft', NVDA: 'NVIDIA', GOOGL: 'Alphabet', AMZN: 'Amazon', META: 'Meta Platforms',
+    TSLA: 'Tesla', AVGO: 'Broadcom', NFLX: 'Netflix', AMD: 'AMD', INTC: 'Intel', ORCL: 'Oracle', CRM: 'Salesforce',
+    ADBE: 'Adobe', JPM: 'JPMorgan Chase', V: 'Visa', MA: 'Mastercard', WMT: 'Walmart', COST: 'Costco',
+    KO: 'Coca-Cola', DIS: 'Walt Disney', NKE: 'Nike', UBER: 'Uber', COIN: 'Coinbase', PLTR: 'Palantir',
+  };
+
   const STOCK_BASE_MS = 30_000;
   const CRYPTO_BASE_MS = 60_000;
   const MAX_BACKOFF_MS = 10 * 60_000;
@@ -33,19 +40,73 @@
     return hit ? { id: hit.id, symbol: hit.symbol.toUpperCase(), name: hit.name } : null;
   }
 
+  // What to offer while someone types. Known names come first, then a lookup by exact text.
+  function suggest(input) {
+    const text = input.trim().toLowerCase();
+    if (!text) return [];
+    const known = [
+      ...Object.entries(COMMON_STOCKS).map(([symbol, name]) => ({ type: 'stock', id: symbol, symbol, name })),
+      ...Object.entries(COMMON_COINS).map(([symbol, [id, name]]) => ({ type: 'crypto', id, symbol, name })),
+    ];
+    const rank = (k) => {
+      const symbol = k.symbol.toLowerCase();
+      const name = k.name.toLowerCase();
+      if (symbol === text || name === text) return 0;
+      if (symbol.startsWith(text)) return 1;
+      if (name.startsWith(text)) return 2;
+      return 9;
+    };
+    const found = known.map((k) => ({ ...k, rank: rank(k) })).filter((k) => k.rank < 9)
+      .sort((x, y) => x.rank - y.rank).slice(0, 6).map(({ rank: _, ...k }) => k);
+    const symbol = text.toUpperCase();
+    const exact = (type) => found.some((k) => k.type === type && k.symbol === symbol);
+    if (/^[a-z][a-z.\-]{0,9}$/.test(text) && !exact('stock')) found.push({ type: 'stock', symbol, lookup: true });
+    if (!exact('crypto')) found.push({ type: 'crypto', symbol: input.trim(), lookup: true });
+    return found;
+  }
+
+  const number = (n) => (Number.isFinite(n) ? n : null);
+  const positive = (n) => (isPrice(n) ? n : null);
+
   // Finnhub answers an unknown symbol with a price of 0, not an error.
   function parseStockQuote(json) {
     if (!json || !isPrice(json.c)) return null;
-    return { price: json.c, change: Number.isFinite(json.dp) ? json.dp : null };
+    return {
+      price: json.c, change: number(json.dp), diff: number(json.d),
+      high: positive(json.h), low: positive(json.l), open: positive(json.o), prev: positive(json.pc),
+    };
   }
 
-  function parseCoinPrices(json) {
+  function parseCoinMarkets(json) {
     const out = {};
-    for (const [id, row] of Object.entries(json || {})) {
-      if (!row || !isPrice(row.usd)) continue;
-      out[id] = { price: row.usd, change: Number.isFinite(row.usd_24h_change) ? row.usd_24h_change : null };
+    for (const c of Array.isArray(json) ? json : []) {
+      if (!c || !isPrice(c.current_price)) continue;
+      const week = (c.sparkline_in_7d?.price || []).filter(isPrice);
+      out[c.id] = {
+        price: c.current_price, change: number(c.price_change_percentage_24h), diff: number(c.price_change_24h),
+        high: positive(c.high_24h), low: positive(c.low_24h), cap: positive(c.market_cap), volume: positive(c.total_volume),
+        week: week.length > 1 ? week : null,
+      };
     }
     return out;
+  }
+
+  // Where the price sits between the low and the high, from 0 to 1.
+  function rangePosition(q) {
+    if (!q || !q.high || !q.low || q.high <= q.low) return null;
+    return Math.min(1, Math.max(0, (q.price - q.low) / (q.high - q.low)));
+  }
+
+  function sortItems(items, prices, order) {
+    if (order === 'name') return [...items].sort((a, b) => a.symbol.localeCompare(b.symbol));
+    if (order !== 'gain' && order !== 'loss') return items;
+    const sign = order === 'gain' ? -1 : 1;
+    const change = (i) => prices[i.key]?.change ?? null;
+    return [...items].sort((a, b) => {
+      const x = change(a), y = change(b);
+      if (x === null || y === null) return (x === null) - (y === null); // unpriced items go last
+      return sign * (x - y);
+    });
   }
 
   // Finnhub's free plan allows 60 calls a minute and each stock is one call.
@@ -76,6 +137,19 @@
     return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', ...digits }).format(n);
   }
 
+  function formatDiff(n) {
+    if (n === null || n === undefined) return '';
+    const text = n ? formatPrice(Math.abs(n)).replace('$', '') : '0.00';
+    return `${n > 0 ? '+' : n < 0 ? '−' : ''}${text}`;
+  }
+
+  function formatLarge(n) {
+    if (!isPrice(n)) return '—';
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 2,
+    }).format(n);
+  }
+
   function formatChange(n) {
     if (n === null || n === undefined) return '';
     const sign = n > 0 ? '+' : n < 0 ? '−' : '';
@@ -83,8 +157,8 @@
   }
 
   const api = {
-    COMMON_COINS, CRYPTO_BASE_MS, MAX_BACKOFF_MS, commonCoin, pickCoin, parseStockQuote, parseCoinPrices,
-    stockInterval, withBackoff, isHit, dueAlerts, formatPrice, formatChange,
+    COMMON_COINS, COMMON_STOCKS, CRYPTO_BASE_MS, MAX_BACKOFF_MS, commonCoin, pickCoin, suggest, parseStockQuote, parseCoinMarkets, rangePosition, sortItems,
+    stockInterval, withBackoff, isHit, dueAlerts, formatPrice, formatDiff, formatLarge, formatChange,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Core = api;

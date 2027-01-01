@@ -17,12 +17,19 @@ test('picks only an exact match from search results', () => {
 
 test('treats a zero stock price as unknown', () => {
   assert.equal(C.parseStockQuote({ c: 0, d: null, dp: null }), null);
-  assert.deepEqual(C.parseStockQuote({ c: 190.5, dp: -1.2 }), { price: 190.5, change: -1.2 });
+  assert.deepEqual(C.parseStockQuote({ c: 190.5, d: -2, dp: -1.2, h: 195, l: 190, o: 194, pc: 192.5 }),
+    { price: 190.5, change: -1.2, diff: -2, high: 195, low: 190, open: 194, prev: 192.5 });
 });
 
 test('reads coin prices and skips bad rows', () => {
-  assert.deepEqual(C.parseCoinPrices({ bitcoin: { usd: 5, usd_24h_change: null }, gone: {} }),
-    { bitcoin: { price: 5, change: null } });
+  const out = C.parseCoinMarkets([
+    { id: 'bitcoin', current_price: 5, price_change_percentage_24h: null, high_24h: 6, low_24h: 4, sparkline_in_7d: { price: [4, null, 5] } },
+    { id: 'gone', current_price: null },
+  ]);
+  assert.deepEqual(Object.keys(out), ['bitcoin']);
+  assert.equal(out.bitcoin.change, null);
+  assert.deepEqual(out.bitcoin.week, [4, 5]);
+  assert.deepEqual(C.parseCoinMarkets({ error: 'x' }), {});
 });
 
 test('stays within 40 stock calls a minute', () => {
@@ -53,4 +60,33 @@ test('formats prices and changes', () => {
   assert.equal(C.formatChange(1.234), '+1.23%');
   assert.equal(C.formatChange(-1), '−1.00%');
   assert.equal(C.formatChange(null), '');
+});
+
+test('suggests known names first, then a lookup', () => {
+  assert.equal(C.suggest('sol')[0].id, 'solana');
+  assert.equal(C.suggest('tes')[0].symbol, 'TSLA');
+  assert.equal(C.suggest('aapl').some((k) => k.type === 'stock' && k.lookup), false);
+  assert.deepEqual(C.suggest('ibm').map((k) => [k.type, k.lookup]), [['stock', true], ['crypto', true]]);
+  assert.deepEqual(C.suggest('  '), []);
+});
+
+test('places the price within its range', () => {
+  assert.equal(C.rangePosition({ price: 5, low: 4, high: 6 }), 0.5);
+  assert.equal(C.rangePosition({ price: 9, low: 4, high: 6 }), 1);
+  assert.equal(C.rangePosition({ price: 5, low: 5, high: 5 }), null);
+});
+
+test('sorts by change with unpriced items last', () => {
+  const items = ['a', 'b', 'c'].map((key) => ({ key, symbol: key }));
+  const prices = { b: { change: -1 }, c: { change: 2 } };
+  const order = (by) => C.sortItems(items, prices, by).map((i) => i.key).join('');
+  assert.equal(order('gain'), 'cba');
+  assert.equal(order('loss'), 'bca');
+  assert.equal(order('added'), 'abc');
+});
+
+test('formats differences', () => {
+  assert.equal(C.formatDiff(1234.5), '+1,234.50');
+  assert.equal(C.formatDiff(-0.5), '−0.50');
+  assert.equal(C.formatDiff(0), '0.00');
 });

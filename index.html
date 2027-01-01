@@ -3,77 +3,127 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Stock and Crypto Watchlist</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-  <header>
-    <h1>Watchlist</h1>
+<header class="top">
+  <h1>Watchlist</h1>
+  <nav>
+    <button type="button" id="alerts-button" aria-pressed="false">Alerts <span id="alerts-count"></span></button>
     <button type="button" id="settings-button">Settings</button>
-  </header>
+  </nav>
+</header>
 
-  <div id="key-banner" class="banner" hidden>
-    <span>Stock prices need a free Finnhub key.</span>
-    <button type="button" id="banner-button">Add key</button>
-  </div>
+<div class="app">
+  <section class="side" aria-label="Your watchlist">
+    <form id="search-form" autocomplete="off">
+      <input id="search" type="search" placeholder="Search and add, such as TSLA or Solana" aria-label="Search and add a stock or coin" maxlength="60">
+      <ul id="suggestions" hidden></ul>
+    </form>
+    <p id="add-error" role="alert"></p>
 
-  <form id="add-form">
-    <select id="add-type" aria-label="Type">
-      <option value="stock">Stock</option>
-      <option value="crypto">Crypto</option>
-    </select>
-    <input id="add-input" placeholder="Ticker, such as TSLA" aria-label="Symbol or name" autocomplete="off" maxlength="60">
-    <button id="add-button" class="primary">Add</button>
-  </form>
-  <p id="add-error" class="bad" role="alert"></p>
+    <div class="bar">
+      <div class="filters" role="group" aria-label="Show">
+        <button type="button" data-filter="all">All <span></span></button>
+        <button type="button" data-filter="stock">Stocks <span></span></button>
+        <button type="button" data-filter="crypto">Crypto <span></span></button>
+      </div>
+      <select id="sort" aria-label="Sort by">
+        <option value="added">Order added</option>
+        <option value="name">Name</option>
+        <option value="gain">Top gainers</option>
+        <option value="loss">Top losers</option>
+      </select>
+    </div>
 
-  <section>
-    <div class="head"><h2>Stocks</h2><span id="stock-status" class="status"></span></div>
-    <ul id="stock-list"></ul>
-    <p id="stock-empty" class="empty" hidden>No stocks yet. Add one above.</p>
+    <div id="key-banner" class="banner" hidden>
+      <span>Stock prices need a free Finnhub key.</span>
+      <button type="button" id="banner-button" class="link">Add key</button>
+    </div>
+
+    <ul id="list"></ul>
+    <p id="list-empty" hidden>Nothing here yet. Search above to add a stock or coin.</p>
+
+    <footer>
+      <span id="stock-status"></span>
+      <span id="crypto-status"></span>
+      <span>US dollars. Data from <a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub</a> and
+        <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a>.</span>
+    </footer>
   </section>
 
-  <section>
-    <div class="head"><h2>Crypto</h2><span id="crypto-status" class="status"></span></div>
-    <ul id="crypto-list"></ul>
-    <p id="crypto-empty" class="empty" hidden>No coins yet. Add one above.</p>
-  </section>
+  <main class="main">
+    <div id="item-pane">
+      <p id="detail-empty">Add a stock or coin to see its details here.</p>
+      <article id="detail">
+        <div class="pane-top">
+          <button type="button" class="link back" data-back>← Watchlist</button>
+          <button type="button" id="d-remove">Remove</button>
+        </div>
+        <h2 id="d-symbol"></h2>
+        <p id="d-name"></p>
+        <p id="d-price"></p>
+        <p id="d-change"></p>
+        <p id="d-note"></p>
 
-  <footer>
-    Prices in US dollars. Stock change is since the previous close, crypto change is over 24 hours.
-    Alerts work while this page is open.
-    Data from <a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub</a> and
-    <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a>.
-  </footer>
-</main>
+        <section id="week" hidden>
+          <div class="head"><h3>Last 7 days</h3><span id="week-read"></span></div>
+          <svg id="week-chart" role="img"></svg>
+          <div class="ends"><span id="week-low"></span><span id="week-high"></span></div>
+        </section>
+
+        <section id="range" hidden>
+          <h3 id="range-title"></h3>
+          <div class="track"><i id="range-dot"></i></div>
+          <div class="ends"><span id="range-low"></span><span id="range-high"></span></div>
+        </section>
+
+        <dl id="stats"></dl>
+
+        <section>
+          <h3 id="alert-heading"></h3>
+          <form id="alert-form">
+            <select id="alert-direction" aria-label="Alert when price is">
+              <option value="above">At or above</option>
+              <option value="below">At or below</option>
+            </select>
+            <input id="alert-target" type="number" min="0" step="any" required placeholder="Price in USD" aria-label="Target price in US dollars">
+            <button class="primary">Add alert</button>
+          </form>
+          <div class="quick" role="group" aria-label="Fill in a price relative to now">
+            <button type="button" data-percent="-10">−10%</button>
+            <button type="button" data-percent="-5">−5%</button>
+            <button type="button" data-percent="5">+5%</button>
+            <button type="button" data-percent="10">+10%</button>
+          </div>
+          <ul id="alert-list" class="alerts"></ul>
+          <p class="hint">Alerts work while this page is open.</p>
+        </section>
+      </article>
+    </div>
+
+    <div id="alerts-pane" hidden>
+      <div class="pane-top"><button type="button" class="link back" data-back>← Watchlist</button></div>
+      <h2>All alerts</h2>
+      <p id="all-empty" class="hint">No alerts yet. Choose a stock or coin, then set a price.</p>
+      <ul id="all-alerts" class="alerts"></ul>
+      <p class="hint">Alerts work while this page is open.</p>
+    </div>
+  </main>
+</div>
 
 <div id="toasts" role="status" aria-live="assertive"></div>
 
-<dialog id="alert-dialog" aria-labelledby="alert-title">
-  <div class="head"><h2 id="alert-title"></h2><button type="button" class="icon" data-close aria-label="Close">✕</button></div>
-  <p id="alert-now"></p>
-  <ul id="alert-list"></ul>
-  <form id="alert-form">
-    <select id="alert-direction" aria-label="Alert when price is">
-      <option value="above">At or above</option>
-      <option value="below">At or below</option>
-    </select>
-    <input id="alert-target" type="number" min="0" step="any" required placeholder="Price in USD" aria-label="Target price in US dollars">
-    <button class="primary">Add alert</button>
-  </form>
-</dialog>
-
 <dialog id="settings-dialog" aria-labelledby="settings-title">
   <form id="settings-form" method="dialog">
-    <div class="head"><h2 id="settings-title">Settings</h2><button type="button" class="icon" data-close aria-label="Close">✕</button></div>
-    <label>Finnhub key, for stocks
-      <input id="finnhub-key" type="password" autocomplete="off">
-    </label>
+    <div class="head"><h2 id="settings-title">Settings</h2><button type="button" class="icon" id="settings-close" aria-label="Close">✕</button></div>
+    <label for="finnhub-key">Finnhub key, for stocks</label>
+    <input id="finnhub-key" type="password" autocomplete="off">
     <p><a href="https://finnhub.io/register" target="_blank" rel="noopener">Get a free key</a>, then paste it here.</p>
-    <label>CoinGecko demo key, optional
-      <input id="coingecko-key" type="password" autocomplete="off">
-    </label>
+    <label for="coingecko-key">CoinGecko demo key, optional</label>
+    <input id="coingecko-key" type="password" autocomplete="off">
     <p>Crypto works without a key. Add one if prices often stop updating.</p>
     <p>Keys are saved only in this browser and sent only to the service they belong to.</p>
     <button class="primary">Save</button>

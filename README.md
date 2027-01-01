@@ -10,6 +10,13 @@ Track the stocks and coins you choose, see live prices, and get an alert when a 
 
 Your list, alerts and keys are saved only in your browser.
 
+## Find your way around
+
+- Search at the top left to add a stock or coin. Press `/` to jump there and Enter to add the first match.
+- Click a row for its details, and hover over it for quick Alert and Remove buttons.
+- Set an alert by typing a price or tapping −10%, −5%, +5% or +10%. **Alerts** at the top right lists them all.
+- Coins show a 7-day chart. Stocks show today's range only, because the app has no free source for stock history.
+
 ## Good to know
 
 - Crypto refreshes every 60 seconds. Stocks refresh every 30 seconds, or more slowly with more than 20 stocks, to stay within Finnhub's free limit.
